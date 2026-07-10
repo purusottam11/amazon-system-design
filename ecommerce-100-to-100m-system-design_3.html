@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Building Amazon — the story of every architecture decision, from day zero to 100 million users</title>
+<style>
+  :root{
+    --paper:#FBF8F5; --ink:#231F1C; --muted:#6B615A; --line:#E7DFD7;
+    --accent:#C77414; --accent-soft:#FBEFDD;
+    --amber:#C97A0A; --amber-soft:#FCF1DE;
+    --blue:#2C5FBF; --blue-soft:#E8EFFC;
+    --green:#1E8E5A; --green-soft:#E4F5EC;
+    --red:#BE4040; --red-soft:#FBEAEA;
+    --purple:#6E48B0; --purple-soft:#F0EAFA;
+    --code:#F2ECE6;
+    --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--paper);color:var(--ink);font-family:Georgia,'Times New Roman',serif;line-height:1.75;font-size:17px}
+  .wrap{max-width:960px;margin:0 auto;padding:0 24px}
+
+  header{padding:60px 0 40px;border-bottom:1px solid var(--line)}
+  .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--amber);margin-bottom:12px}
+  h1{font-size:40px;font-weight:400;line-height:1.18}
+  h1 b{color:var(--accent);font-weight:700}
+  header p{margin-top:16px;color:var(--muted);max-width:700px}
+
+  section{padding:48px 0;border-bottom:1px solid var(--line)}
+  .kicker{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px}
+  h2{font-size:29px;font-weight:700;margin-bottom:6px}
+  .stage-sub{font-family:var(--mono);font-size:13px;color:var(--muted);margin-bottom:18px}
+  h3{font-size:20px;font-weight:700;margin:28px 0 10px}
+  p{margin-bottom:13px}
+  b.q{font-family:var(--mono);font-size:13px;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;display:block;margin-top:20px;margin-bottom:8px}
+  code{font-family:var(--mono);font-size:.85em;background:var(--code);padding:2px 6px;border-radius:4px}
+  pre{background:#241F1B;color:#F0EAE4;font-family:var(--mono);font-size:13.5px;line-height:1.6;padding:18px;border-radius:10px;overflow-x:auto;margin:14px 0}
+  pre .c{color:#93887E} pre .s{color:#A8D49B}
+
+  .chat{margin:20px 0}
+  .chat .line{display:flex;gap:12px;margin-bottom:12px}
+  .chat .who{flex-shrink:0;width:100px;font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding-top:10px;text-align:right}
+  .chat .me .who{color:var(--accent)}
+  .chat .cto .who{color:var(--blue)}
+  .chat .bubble{border-radius:12px;padding:11px 16px;font-size:15.5px;max-width:660px;line-height:1.65}
+  .chat .me .bubble{background:var(--accent-soft);border:1px solid #EED9B8}
+  .chat .cto .bubble{background:var(--blue-soft);border:1px solid #C9D9F5}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+  @media(max-width:720px){.grid2{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);border-radius:12px;padding:18px;background:#fff}
+  .card h4{font-size:15px;font-family:var(--mono);margin-bottom:8px;color:var(--accent)}
+  .card p{font-size:15px;margin-bottom:6px}
+  .card.green h4{color:var(--green)} .card.red h4{color:var(--red)}
+
+  .note{background:var(--blue-soft);border-left:3px solid var(--blue);padding:12px 16px;border-radius:0 8px 8px 0;font-size:15.5px;margin-bottom:12px}
+  .note.dyn{background:var(--green-soft);border-left-color:var(--green)}
+
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:15px}
+  th{font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:left;padding:8px 12px;border-bottom:2px solid var(--ink)}
+  td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  td:first-child{font-family:var(--mono);font-size:13.5px}
+
+  .problem{background:#FBEAEA;border-left:4px solid var(--red);padding:14px 18px;border-radius:0 10px 10px 0;margin:14px 0}
+  .problem .lbl,.solution .lbl,.reason .lbl,.tradeoff .lbl{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:bold;margin-bottom:8px;display:block}
+  .problem .lbl{color:var(--red)}
+  .problem p:last-child{margin-bottom:0}
+  .solution{background:var(--blue-soft);border-left:4px solid var(--blue);padding:14px 18px;border-radius:0 10px 10px 0;margin:14px 0}
+  .solution .lbl{color:var(--blue)}
+  .solution ol{margin:6px 0 0 20px}
+  .solution li{margin-bottom:8px;font-size:15.5px}
+  .reason{background:var(--purple-soft);border-radius:10px;padding:16px 20px;margin:14px 0}
+  .reason .lbl{color:var(--purple)}
+  .reason .lbl::before{content:"🧭 "}
+  .reason p{font-size:15.5px}
+  .reason p:last-child{margin-bottom:0}
+  .tradeoff{border:1.5px dashed var(--amber);background:#FFFBF2;border-radius:10px;padding:16px 18px;margin:14px 0}
+  .tradeoff .lbl{color:var(--amber)}
+  .tradeoff ul{margin-left:20px}
+  .tradeoff li{margin-bottom:7px;font-size:15px}
+
+  .diagram{margin:22px 0;padding:20px;background:#fff;border:1px solid var(--line);border-radius:12px;text-align:center}
+  .diagram svg{max-width:100%;height:auto;display:block;margin:0 auto}
+  .diagram figcaption{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:12px;letter-spacing:.06em;text-transform:uppercase}
+
+  .stagebar{position:sticky;top:0;z-index:60;background:rgba(251,248,245,.97);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:12px 0}
+  .stagebar .wrap{display:flex;gap:6px;overflow-x:auto}
+  .stagebar a{font-family:var(--mono);font-size:12px;color:var(--muted);text-decoration:none;padding:8px 12px;border-radius:8px;white-space:nowrap;border:1px solid var(--line);background:#fff}
+  .stagebar a:hover{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+
+  footer{padding:40px 0;color:var(--muted);font-size:14px;font-family:var(--mono)}
+</style>
+</head>
+<body>
+
+<div class="stagebar"><div class="wrap">
+  <a href="#ch0">0 · The idea</a>
+  <a href="#ch1">1 · Shopify year</a>
+  <a href="#ch2">2 · Building v1</a>
+  <a href="#ch3">3 · Growing pains</a>
+  <a href="#ch4">4 · The flash sale ★</a>
+  <a href="#ch5">5 · Microservices &amp; orders</a>
+  <a href="#ch6">6 · Recommendations</a>
+  <a href="#ch7">7 · Playbook</a>
+</div></div>
+
+<header><div class="wrap">
+  <div class="eyebrow">A founder and a CTO · every decision, in the order it really happens</div>
+  <h1>Building <b>Amazon</b> — from a rented store to 100 million users</h1>
+  <p><b>Jay Bajaj</b> is a businessman with a dream: he wants to build Amazon — an online store that sells phones, laptops, and accessories, with honest prices and fast delivery. <b>Purusottam</b> is the engineer he trusts, and the CTO of this journey. This document is the story of their conversations over five years: every problem the business runs into, how Purusottam thinks through it, which solution he picks, and — just as important — why he says "not yet" to the fancy solutions until the right moment arrives.</p>
+</div></header>
+
+<!-- ==================== CHAPTER 0 ==================== -->
+<section id="ch0"><div class="wrap">
+  <div class="kicker">Chapter 0 · A coffee shop, day zero</div>
+  <h2>The idea, and an answer Jay did not expect</h2>
+  <div class="stage-sub">Two people · savings in the bank · zero customers · zero code</div>
+
+  <p>It is a Saturday morning. Jay Bajaj arrives at the coffee shop carrying a notebook. Inside the notebook are drawings he made late at night: boxes labelled "order service," "payment service," "Kubernetes cluster." He has read blog posts about how big companies build their systems, and he wants to start the same way. Across the table sits Purusottam, sipping his coffee, listening quietly.</p>
+
+  <div class="chat">
+    <div class="line me"><div class="who">Jay</div><div class="bubble">Purusottam, I want to build Amazon. Phones, laptops, accessories — good prices, same-day delivery. I have drawn the full architecture already. Microservices from day one, Kafka for events, everything on Kubernetes. If we build it properly from the start, we will never have to rebuild it. What do you think?</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">Jay, I love the dream. But let me ask you one honest question first: how many customers do we have today?</div></div>
+    <div class="line me"><div class="who">Jay</div><div class="bubble">Well… zero. We haven't launched.</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">Exactly. Right now, our biggest risk is not "will the system scale?" Our biggest risk is "will anyone buy from us at all?" Kubernetes does not answer that question. A live store answers it. So here is my advice, and it may surprise you: we should build <b>nothing</b> this month.</div></div>
+    <div class="line me"><div class="who">Jay</div><div class="bubble">Nothing? You are the CTO and you are telling me not to write code?</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">Yes — because writing code is not the goal. Selling phones is the goal. There are companies like Shopify whose whole business is giving people a ready-made online store: catalog, cart, checkout, payments, hosting — everything included, for a small monthly fee. We can be live by Monday. Every hour I spend building what Shopify already gives us for two thousand rupees a month is an hour stolen from finding suppliers and customers. We will write real code on the day Shopify starts saying "no" to something the business needs. And I promise you — I will tell you clearly when that day comes.</div></div>
+  </div>
+
+  <div class="reason">
+    <span class="lbl">How Purusottam reached this decision</span>
+    <p>He asked himself one question: <b>what is the cheapest way to learn whether this business works?</b> Building a custom platform takes months and answers nothing about the business. Renting a store takes a weekend and answers everything — do customers come, do they buy, do they return? When you don't know if anyone wants your product yet, the smartest architecture is somebody else's architecture. This is not laziness; it is the discipline of solving the riskiest problem first.</p>
+  </div>
+
+  <div class="note dyn"><b>The rule this chapter teaches:</b> the first version of almost every store should be rented, not built. You are not building a technology platform yet — you are testing whether a business exists.</div>
+</div></section>
+
+<!-- ==================== CHAPTER 1 ==================== -->
+<section id="ch1"><div class="wrap">
+  <div class="kicker">Chapter 1 · The first year</div>
+  <h2>The Shopify year — and the day the platform starts saying "no"</h2>
+  <div class="stage-sub">0 → ~8,000 customers · ~40 orders every day · team: Jay, Purusottam, one operations person</div>
+
+  <b class="q">What renting gave them</b>
+  <p>The store went live in a single weekend, exactly as promised. Shopify quietly handled everything technical: the product catalog, the shopping cart, checkout, the payment gateway, hosting, security certificates, even the automatic emails to customers who left items in their cart. For a full year, not one line of backend code was written.</p>
+  <p>And that was the point. Jay spent the year on the actual business: finding suppliers who gave good prices on phones, negotiating with two delivery partners, running Instagram ads, answering customer calls himself. By month ten, the store was doing ₹28 lakh in monthly sales. The rented store had done its job perfectly — it proved the business was real.</p>
+
+  <b class="q">The "no" list — how a business slowly outgrows a rented platform</b>
+  <p>But around month eight, something began to change. Jay kept coming to Purusottam with ideas from the market — and Purusottam kept finding that the platform could not do them. Each "no" was small on its own. Together, they formed a pattern:</p>
+  <table>
+    <tr><th>What Jay wanted</th><th>What the platform said</th></tr>
+    <tr><td>"Exchange your old phone for a discount"</td><td>No proper flow for valuing a used device and adjusting the price. Some third-party apps existed, but none fit how phone exchange actually works in India.</td></tr>
+    <tr><td>Track each phone by its serial number (IMEI) for warranty</td><td>The platform counts stock as a number ("47 units"). It cannot attach a serial number to each individual unit and follow that unit through sale, return, and warranty claim.</td></tr>
+    <tr><td>"No-cost EMI, but only on certain bank cards"</td><td>The checkout page is locked. Bank-specific EMI rules need checkout customisation that the plan does not allow.</td></tr>
+    <tr><td>Reduce payment fees</td><td>Around 2% of every sale goes to platform and gateway fees. On ₹28 lakh a month, that is over ₹56,000 — every month, and growing with the business.</td></tr>
+    <tr><td>A flash sale for a new phone launch</td><td>The platform throttled the traffic during the sale. Customers saw errors before they even saw the product.</td></tr>
+  </table>
+
+  <div class="chat">
+    <div class="line me"><div class="who">Jay</div><div class="bubble">Purusottam, last night was the OnePlus launch. The brand gave us a special allocation, we promoted it for two weeks — and at the exact moment of the sale, the platform started throttling our own customers. We looked like amateurs. And I am still working around the exchange program with spreadsheets. Tell me honestly: is it time?</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">Yes, Jay. The day has come — and I want you to notice <i>why</i> it has come, because the reason matters. We are not leaving Shopify because Shopify is bad. We are leaving because our business now needs things that a general-purpose platform cannot give anyone: a custom exchange flow, per-unit serial tracking, our own checkout, and the ability to survive a launch-day crowd. Those needs are ours alone now. That is what "outgrowing a platform" actually means.</div></div>
+    <div class="line me"><div class="who">Jay</div><div class="bubble">So now we finally build the big architecture from my notebook? Microservices, Kafka, all of it?</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">Not yet. We are three people, Jay. Microservices solve the problems of thirty-five engineers stepping on each other — we do not have that problem, so we should not pay its price. I will build one well-organised Spring Boot application and one MySQL database. But I will build it with clean internal boundaries, so that on the day we DO have thirty-five engineers, the split into services will be easy. Trust me on the order of things: monolith now, microservices when the team demands it.</div></div>
+  </div>
+
+  <div class="reason">
+    <span class="lbl">How Purusottam decided it was time to leave</span>
+    <p>He used a simple test: <b>does the platform's limit now cost more than an engineering team would?</b> One "no" is an annoyance you work around. But by month ten, three "no"s were blocking revenue directly — the exchange program (a real competitive advantage), the launch-day sales (a relationship with brands), and the growing fee bill. When the cost of staying crossed the cost of building, the answer changed. Not fashion, not excitement — arithmetic.</p>
+  </div>
+
+  <div class="tradeoff">
+    <span class="lbl">⚖️ What leaving the platform costs</span>
+    <ul>
+      <li><b>Everything Shopify did invisibly becomes Purusottam's job:</b> uptime, security, payment compliance, backups, monitoring. The ₹2,000 per month was buying a great deal of quiet work.</li>
+      <li><b>A real migration project:</b> exporting the catalog and customers, redirecting the old links so Google search rankings survive, and running both stores in parallel for a few weeks. Roughly two months of careful work.</li>
+      <li><b>The lesson to carry forward:</b> the right time to leave a platform is when its limits cost you more than an engineering team does — and not one day earlier.</li>
+    </ul>
+  </div>
+</div></section>
+<!-- ==================== CHAPTER 2 ==================== -->
+<section id="ch2"><div class="wrap">
+  <div class="kicker">Chapter 2 · Year two</div>
+  <h2>Building version one — one app, one database, and three data decisions that last for years</h2>
+  <div class="stage-sub">~10,000 customers · team grows to 4 engineers · Spring Boot 4 · Java 25 · MySQL on RDS · S3 + CloudFront</div>
+
+  <p>The migration is done. For the first time, when a customer taps "Buy" on the site, the request lands on code that Purusottam's team wrote. The architecture he builds is deliberately simple — one Spring Boot application, one MySQL database, product images in S3 served through CloudFront. But inside that simple shape, he makes three careful decisions about <b>how the data is stored</b>. These three decisions are the quiet heroes of this whole story: two of them will save the company in later chapters.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 720 210" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, serif">
+      <style>
+        .lbl{font-size:12px;fill:#231F1C}.lm{font-family:'SFMono-Regular',Consolas,monospace;font-size:10.5px;fill:#231F1C}
+        .lmm{font-family:'SFMono-Regular',Consolas,monospace;font-size:10px;fill:#6B615A}
+        .ttl{font-size:12px;fill:#231F1C;font-weight:700;font-family:'SFMono-Regular',Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+        .u{fill:#F0EAFA;stroke:#6E48B0;stroke-width:1.5}.a{fill:#FBEFDD;stroke:#C77414;stroke-width:2}
+        .d{fill:#E8EFFC;stroke:#2C5FBF;stroke-width:1.5}.s{fill:#E4F5EC;stroke:#1E8E5A;stroke-width:1.5}
+        .ar{stroke:#231F1C;stroke-width:1.4;fill:none}
+      </style>
+      <defs><marker id="c2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#231F1C"/></marker></defs>
+      <text x="360" y="22" class="ttl" text-anchor="middle">Version one — deliberately boring on the outside, careful on the inside</text>
+      <rect x="20" y="70" width="110" height="60" rx="8" class="u"/><text x="75" y="96" class="lbl" text-anchor="middle" font-weight="700" fill="#6E48B0">Customers</text><text x="75" y="114" class="lmm" text-anchor="middle">web + app</text>
+      <rect x="180" y="55" width="180" height="90" rx="10" class="a"/><text x="270" y="83" class="lbl" text-anchor="middle" font-weight="700" fill="#C77414">Spring Boot monolith</text><text x="270" y="103" class="lmm" text-anchor="middle">catalog · cart · orders</text><text x="270" y="119" class="lmm" text-anchor="middle">payments · users · exchange</text><text x="270" y="135" class="lmm" text-anchor="middle">(clean packages — future services)</text>
+      <rect x="420" y="55" width="130" height="60" rx="8" class="d"/><text x="485" y="82" class="lbl" text-anchor="middle" font-weight="700" fill="#2C5FBF">MySQL · RDS</text><text x="485" y="100" class="lmm" text-anchor="middle">the one source of truth</text>
+      <rect x="590" y="55" width="110" height="60" rx="8" class="s"/><text x="645" y="82" class="lbl" text-anchor="middle" font-weight="700" fill="#1E8E5A">S3 + CloudFront</text><text x="645" y="100" class="lmm" text-anchor="middle">product images</text>
+      <path d="M130 100 L 180 100" class="ar" marker-end="url(#c2a)"/>
+      <path d="M360 92 L 420 88" class="ar" marker-end="url(#c2a)"/>
+      <path d="M360 112 C 480 145, 560 130, 600 115" class="ar" marker-end="url(#c2a)"/>
+      <rect x="420" y="150" width="280" height="40" rx="6" fill="#FBF8F5" stroke="#E7DFD7"/>
+      <text x="560" y="175" class="lm" text-anchor="middle">Payment gateway — custom EMI rules, at last</text>
+    </svg>
+    <figcaption>Chapter 2 · One application, one database — with package boundaries that matter in Chapter 5</figcaption>
+  </figure>
+
+  <b class="q">Decision one — how should we store PRODUCT data?</b>
+  <div class="chat">
+    <div class="line me"><div class="who">Jay</div><div class="bubble">Here is something I don't understand. A phone has RAM, storage, camera details. A laptop has screen size, processor, graphics card. A charger just has wattage. Every product type is different. How can one "products" table hold all of them? Do we need one of those NoSQL databases I keep hearing about?</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">That is genuinely the right question, Jay — different products really do have different shapes. But before jumping to a new database, let me walk you through the three classic answers to this problem, because choosing between them is a famous design decision, and I want you to see why we will pick the middle one.</div></div>
+  </div>
+
+  <p><b>Purusottam explains the three options at the whiteboard:</b></p>
+  <table>
+    <tr><th>Option</th><th>How it works</th><th>Why it fits or fails for us</th></tr>
+    <tr><td>1 · A column for every attribute</td><td>Add ram_gb, screen_inch, wattage… as real columns in the table</td><td>✗ Within a year we would have 200+ columns, most of them empty for most products. And every new product category would need a schema change — a database surgery for every business idea.</td></tr>
+    <tr><td>2 · An "attributes" side-table (EAV)</td><td>A table of (product_id, attribute_name, attribute_value) rows</td><td>✗ Flexible, but every real question becomes a puzzle of joins. "Phones with 16GB RAM under ₹30,000" turns into slow, unreadable SQL. Teams that choose this usually regret it.</td></tr>
+    <tr><td>3 · Common columns + one JSON column ✓</td><td>Fixed columns for what EVERY product has (name, brand, price, category), plus one <code>specs</code> JSON column holding whatever varies</td><td>✓ Flexible like a document database, but the data stays in the SAME MySQL as orders and inventory — one transaction, one backup, one system for a team of four to operate.</td></tr>
+    <tr><td>4 · A separate document database</td><td>Put the catalog in MongoDB or DynamoDB</td><td>A good answer LATER — in Chapter 5, when a dedicated catalog team can own it. Today it would mean two databases for four engineers. The right idea at the wrong time is still the wrong idea.</td></tr>
+  </table>
+
+<pre><span class="c">-- The chosen shape: fixed columns for what every product shares, JSON for what varies</span>
+CREATE TABLE products (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(255) NOT NULL,
+  brand VARCHAR(100), category VARCHAR(50),
+  price_paise BIGINT NOT NULL,            <span class="c">-- money stored as whole paise. never as a decimal float.</span>
+  specs JSON,                              <span class="c">-- {"ram_gb":16,"storage_gb":256,"color":"black"}</span>
+  INDEX idx_cat_brand (category, brand)
+);
+<span class="c">-- and MySQL can still look INSIDE the JSON when a question needs it:</span>
+SELECT * FROM products WHERE category='phone' AND specs-&gt;&gt;'$.ram_gb' &gt;= 16;</pre>
+
+  <div class="reason">
+    <span class="lbl">How Purusottam reached this decision</span>
+    <p>He judged each option against the team they actually are — four engineers who must also sleep. Option 1 fails on flexibility, option 2 fails on query pain, option 4 fails on operational weight. Option 3 gives ninety percent of a document database's flexibility for zero new systems. His rule, which returns again in Chapter 6: <b>the best new database is usually a feature of a database you already run.</b></p>
+  </div>
+
+  <b class="q">Decision two — how should we store USER data?</b>
+  <p>Users, unlike products, all have the same shape — a name, an email, addresses, saved payment methods, order history. This is exactly what relational tables were born for, so the design is classic and calm: a <code>users</code> table, an <code>addresses</code> table, a <code>payment_methods</code> table joined by user id. The decisions that matter here are about <b>safety</b>, and they are made on day one, not after the first breach: passwords stored only as bcrypt hashes (never the password itself), card numbers never stored at all (only the token the payment gateway gives back), and personal columns encrypted at rest. Boring, correct, and compliant — exactly how user data should feel.</p>
+
+  <b class="q">Decision three — the inventory table that will save Chapter 4</b>
+  <p>The third decision looks like a small detail today. The warranty and exchange programs need to track every phone <b>individually</b> — this specific box, with this specific serial number (IMEI), sold to this specific customer. A single number saying "47 units in stock" cannot answer a warranty claim. So alongside the usual stock count, Purusottam creates a table with <b>one row per physical unit</b>:</p>
+
+<pre>CREATE TABLE inventory_units (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  product_id BIGINT NOT NULL,
+  serial_no VARCHAR(64) UNIQUE,            <span class="c">-- the IMEI — the reason this table exists today</span>
+  status ENUM('FREE','RESERVED','SOLD') DEFAULT 'FREE',
+  order_id BIGINT NULL,
+  INDEX idx_pick (product_id, status)
+);</pre>
+
+  <p>One hundred iPhones in the warehouse means one hundred rows, each marked FREE. Today, this table exists for warranty tracking and nothing more. Keep it in mind — in Chapter 4, on the most stressful day of the company's life, this exact table turns out to be a weapon nobody planned.</p>
+</div></section>
+
+<!-- ==================== CHAPTER 3 ==================== -->
+<section id="ch3"><div class="wrap">
+  <div class="kicker">Chapter 3 · Year three</div>
+  <h2>Growing pains — the database is doing jobs it was never meant to do</h2>
+  <div class="stage-sub">~100,000 customers · evening traffic hurts every day · team: 10 engineers</div>
+
+  <p>The business is genuinely working now. A hundred thousand customers, steady press coverage, and every evening between seven and ten, a wall of traffic. And every evening, the same two complaints arrive — one from customers, one from Jay himself.</p>
+
+  <div class="chat">
+    <div class="line me"><div class="who">Jay</div><div class="bubble">Two things, Purusottam, and both embarrass me. First: in the evening, product pages take two full seconds to open — I timed it myself. Second: our search is honestly terrible. Yesterday I typed "ifone" with a spelling mistake, and it found nothing. Then I typed "iphone 15 pro" correctly, and the first result was a screen guard, not the phone. Customers are noticing.</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">Both complaints look different, Jay, but they are actually the same disease: <b>we are asking MySQL to do jobs it is bad at.</b> Think about the slow pages — the same bestseller product is being fetched from the database five thousand times an hour. Same question, same answer, and MySQL does the full work every single time, because a database has no memory of what it just answered. Remembering answers is a different job — that is what a cache does. And search — <code>LIKE '%iphone%'</code> is just text matching. It cannot forgive a spelling mistake, cannot rank a phone above a screen guard, and it reads the whole table to do even that badly. Searching is also a different job — that is what a search engine does. My plan is simple: hire one specialist for each job, and let MySQL go back to the one job it is great at — being the reliable source of truth.</div></div>
+  </div>
+
+  <div class="solution">
+    <span class="lbl">💡 The changes — each one tied to a named pain</span>
+    <ol>
+      <li><b>Redis (ElastiCache), the rememberer:</b> product pages and category lists are cached in memory with a ten-minute expiry. The first viewer pays the database price; the next five thousand get the answer in under a millisecond. Evening database CPU falls from 85% to 30%.</li>
+      <li><b>OpenSearch, the finder:</b> products are indexed in a real search engine. "ifone" now finds iPhones (typo tolerance), and the iPhone 15 Pro ranks above its screen guard (relevance plus sales ranking). The search box becomes a feature instead of an apology.</li>
+      <li><b>A MySQL read replica:</b> a live copy of the database that serves reports and order-history reads, so heavy reading never again competes with customers' orders on the primary.</li>
+      <li><b>Docker, Prometheus and Grafana — the eyes:</b> every service ships as the same container image everywhere, and one dashboard shows latency, errors, and cache hit rate. From this month on, the team learns about problems from alerts — not from Jay's phone calls.</li>
+    </ol>
+  </div>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 720 250" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, serif">
+      <style>
+        .lbl{font-size:12px;fill:#231F1C}.lm{font-family:'SFMono-Regular',Consolas,monospace;font-size:10.5px;fill:#231F1C}
+        .lmm{font-family:'SFMono-Regular',Consolas,monospace;font-size:10px;fill:#6B615A}
+        .ttl{font-size:12px;fill:#231F1C;font-weight:700;font-family:'SFMono-Regular',Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+        .a{fill:#FBEFDD;stroke:#C77414;stroke-width:2}.r{fill:#FBEAEA;stroke:#BE4040;stroke-width:1.5}
+        .d{fill:#E8EFFC;stroke:#2C5FBF;stroke-width:1.5}.g{fill:#E4F5EC;stroke:#1E8E5A;stroke-width:1.5}
+        .p{fill:#F0EAFA;stroke:#6E48B0;stroke-width:1.5}
+        .ar{stroke:#231F1C;stroke-width:1.4;fill:none}.rp{stroke:#6B615A;stroke-width:1.2;stroke-dasharray:4 3;fill:none}
+      </style>
+      <defs><marker id="c3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#231F1C"/></marker></defs>
+      <text x="360" y="22" class="ttl" text-anchor="middle">One generalist becomes four specialists</text>
+      <rect x="270" y="45" width="180" height="70" rx="10" class="a"/><text x="360" y="73" class="lbl" text-anchor="middle" font-weight="700" fill="#C77414">Spring Boot app ×4</text><text x="360" y="93" class="lmm" text-anchor="middle">Docker · behind a load balancer</text>
+      <rect x="30" y="150" width="140" height="60" rx="8" class="r"/><text x="100" y="176" class="lbl" text-anchor="middle" font-weight="700" fill="#BE4040">Redis</text><text x="100" y="194" class="lmm" text-anchor="middle">remembers answers</text>
+      <rect x="205" y="150" width="140" height="60" rx="8" class="d"/><text x="275" y="176" class="lbl" text-anchor="middle" font-weight="700" fill="#2C5FBF">MySQL primary</text><text x="275" y="194" class="lmm" text-anchor="middle">writes · the truth</text>
+      <rect x="380" y="150" width="140" height="60" rx="8" class="d"/><text x="450" y="176" class="lbl" text-anchor="middle" font-weight="700" fill="#2C5FBF">Read replica</text><text x="450" y="194" class="lmm" text-anchor="middle">reports · history</text>
+      <rect x="555" y="150" width="140" height="60" rx="8" class="g"/><text x="625" y="176" class="lbl" text-anchor="middle" font-weight="700" fill="#1E8E5A">OpenSearch</text><text x="625" y="194" class="lmm" text-anchor="middle">finds things</text>
+      <g marker-end="url(#c3a)">
+        <path d="M300 115 L 120 150" class="ar"/><path d="M340 115 L 285 150" class="ar"/>
+        <path d="M390 115 L 440 150" class="ar"/><path d="M430 115 L 605 150" class="ar"/>
+      </g>
+      <path d="M345 180 L 380 180" class="rp"/>
+      <text x="362" y="172" class="lmm" text-anchor="middle">repl</text>
+      <rect x="555" y="45" width="145" height="55" rx="8" class="p"/><text x="627" y="68" class="lbl" text-anchor="middle" font-weight="700" fill="#6E48B0">Prometheus + Grafana</text><text x="627" y="86" class="lmm" text-anchor="middle">eyes on everything</text>
+      <path d="M450 75 L 555 75" class="rp"/>
+    </svg>
+    <figcaption>Chapter 3 · A cache to remember, a replica to offload, a search engine to find, dashboards to see</figcaption>
+  </figure>
+
+  <div class="problem">
+    <span class="lbl">🔴 Incident · the cache that kept selling at the old price</span>
+    <p>One Tuesday, a supplier corrects a pricing mistake: a phone listed at ₹4,999 should have been ₹6,999. The catalog team updates the price in MySQL immediately. And yet, for the next twenty-five minutes, customers keep seeing — and keep <b>buying at</b> — ₹4,999. Why? The cached copy of that product page was created before the correction, its expiry was set to thirty minutes, and nothing told the cache that the world had changed. The cache was not broken; it was doing exactly what it was told — remembering an answer that was no longer true.</p>
+    <div class="why"><b>The two rules that came out of that Tuesday:</b> first, every piece of code that changes a product must also <b>delete</b> that product's cache entry in the same breath — delete rather than update, because a deletion can never write a wrong value, while an update can. The expiry time stays only as a safety net for mistakes. Second, the checkout re-checks the price against MySQL at the moment of payment — the cache is for <i>displaying</i> things quickly; decisions about <i>money</i> always go back to the source of truth.</div>
+  </div>
+</div></section>
+<!-- ==================== CHAPTER 4 ==================== -->
+<section id="ch4"><div class="wrap">
+  <div class="kicker">Chapter 4 · Launch day ★</div>
+  <h2>The flash sale — fifty thousand buyers, one hundred phones, and the hardest problem in this book</h2>
+  <div class="stage-sub">A new phone launches exclusively on the site · 100 units at ₹49,999 · 50,000 people waiting for 12:00 PM</div>
+
+  <p>This is the chapter everything has been building toward. A phone brand offers Jay an exclusive: one hundred units of their new flagship, sold only on his site, at a launch price. It is a huge vote of trust — and Jay knows this is exactly the kind of event that crushed them back in the Shopify days. He walks into Purusottam's room and closes the door.</p>
+
+  <div class="chat">
+    <div class="line me"><div class="who">Jay</div><div class="bubble">The brand confirmed it. One hundred units, twelve o'clock, Friday. Our ads are already running — I expect fifty thousand people refreshing the page at noon. Purusottam, I need you to be brutally honest with me: if we sell a hundred and five phones when we only have a hundred, or if the site freezes at 12:01, we will never get another exclusive from any brand again. Can we handle it?</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">We can — but only if we respect how hard this problem really is, Jay. Let me show you something on the whiteboard. I am going to write the buying code three times. The first version looks correct and oversells badly. The second version is truly correct but chokes under the crowd. Only the third version is both correct AND fast — and it uses a table we built two years ago for a completely different reason. Walking through all three is the only way you will trust the final answer.</div></div>
+  </div>
+
+  <b class="q">Version one — the code that oversells (and why it looks so innocent)</b>
+  <p>Here is the version almost everyone writes first. Read the stock, check it in Java, subtract one, write it back:</p>
+<pre><span class="c">// Step 1: read. Step 2: check. Step 3: write. Looks harmless — but there is a GAP between the steps.</span>
+int qty = jdbc.queryForObject(<span class="s">"SELECT quantity FROM inventory WHERE product_id=?"</span>, Integer.class, id);
+if (qty &gt; 0) {
+    jdbc.update(<span class="s">"UPDATE inventory SET quantity=? WHERE product_id=?"</span>, qty - 1, id);
+    createOrder(...);
+}</pre>
+  <p><b>Why it fails:</b> on a quiet Tuesday, this code works perfectly, which is exactly what makes it dangerous. At noon on launch day, hundreds of requests run this code <b>at the same moment</b>. They all perform step 1 together — and they all see the same number. Watch two of them race for the last phone:</p>
+  <table>
+    <tr><th>Time</th><th>Request A</th><th>Request B</th><th>quantity in the database</th></tr>
+    <tr><td>12:00:00.001</td><td>reads → sees 1</td><td>—</td><td>1</td></tr>
+    <tr><td>12:00:00.002</td><td>—</td><td>reads → also sees 1</td><td>1</td></tr>
+    <tr><td>12:00:00.003</td><td>check passes · writes 0 · order created ✓</td><td>—</td><td>0</td></tr>
+    <tr><td>12:00:00.004</td><td>—</td><td>check passed earlier · writes 0 · order created ✓</td><td>0 — <b>two phones sold, one existed</b></td></tr>
+  </table>
+  <p>This is called a <b>race condition</b> — two requests racing through the same gap between reading and writing. With fifty thousand buyers, this code would not oversell by one phone. It would oversell by hundreds.</p>
+
+  <b class="q">Version two — correct at last, but every buyer stands in one queue</b>
+  <div class="chat">
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">The cure for a race condition is to close the gap — make the check and the subtraction happen as ONE step that nothing can interrupt. And MySQL can do exactly that, if we push the check inside the UPDATE statement itself.</div></div>
+  </div>
+<pre><span class="c">// The check and the decrement fused into ONE atomic statement.</span>
+<span class="c">// MySQL locks the row while updating it, so requests execute on this row strictly one at a time.</span>
+int updated = jdbc.update(
+    <span class="s">"UPDATE inventory SET quantity = quantity - 1 WHERE product_id = ? AND quantity &gt;= 1"</span>, id);
+if (updated == 0) throw new SoldOutException();   <span class="c">// zero rows changed = someone else took the last one</span></pre>
+  <p>This version can <b>never</b> oversell. The <code>WHERE quantity &gt;= 1</code> is the check, the <code>quantity - 1</code> is the write, and the row lock makes them one unbreakable action. If the stock is gone, the statement simply changes zero rows, and we tell the customer "sold out."</p>
+  <p><b>But now look at the new problem.</b> One product means one row. One row means one lock. And one lock means fifty thousand requests forming a <b>single-file queue</b>, each waiting for the one before it to finish its whole transaction. The line moves — but it is a line. Lock-wait timeouts begin firing. The connection pool fills up with requests that are just standing in the queue, and now even customers buying <i>other</i> products are stuck, because all the connections are busy waiting. The site is correct and crawling at the same time.</p>
+
+  <div class="chat">
+    <div class="line me"><div class="who">Jay</div><div class="bubble">So version one sells phones we don't have, and version two makes fifty thousand people stand in one line. Is there really a version where they don't queue at all?</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">There is — and here is the beautiful part, Jay. Remember the <code>inventory_units</code> table from two years ago? The one we built so every phone could carry its own IMEI for warranty claims? One hundred phones means one hundred separate ROWS in that table. And a lock in MySQL is per-row. So instead of everyone fighting over one row… what if every buyer locks a DIFFERENT row?</div></div>
+  </div>
+
+  <b class="q">Version three — one row per unit, and the magic words SKIP LOCKED</b>
+<pre><span class="c">// Each purchase claims ONE free unit — and skips past rows that other buyers are holding right now</span>
+@Transactional
+public Order buyFlashSale(String userId, long productId) {
+    Long unitId = jdbc.query(<span class="s">"""
+        SELECT id FROM inventory_units
+        WHERE product_id = ? AND status = 'FREE'
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED"""</span>,                    <span class="c">-- the magic phrase</span>
+        rs -&gt; rs.next() ? rs.getLong(1) : null, productId);
+
+    if (unitId == null) throw new SoldOutException();   <span class="c">// no free, unlocked unit left = sold out</span>
+
+    jdbc.update(<span class="s">"UPDATE inventory_units SET status='RESERVED', order_id=? WHERE id=?"</span>,
+                orderId, unitId);
+    return createOrder(userId, productId, unitId);       <span class="c">// this specific IMEI now belongs to this order</span>
+}</pre>
+
+  <p><b>What SKIP LOCKED means, in plain words:</b> "Find me a FREE row. If you reach a row that another transaction is holding at this moment — do not wait for it. Skip it, and take the next free one." So buyer one locks unit #1. Buyer two arrives a millisecond later, sees unit #1 is busy, and — instead of standing behind buyer one — instantly grabs unit #2. Buyer three grabs unit #3. <b>One hundred buyers proceed at the same time, on one hundred different rows.</b> The single-file queue becomes one hundred parallel checkout lanes. Buyer one hundred and one finds no free, unlocked row anywhere — and receives "sold out" immediately, without waiting behind anyone.</p>
+  <p>Here is what the table actually looks like three seconds into the sale — same <code>product_id</code> on every row, one row per physical phone, and a new buyer's query walking past the locked rows:</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 720 430" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, serif">
+      <style>
+        .lm{font-family:'SFMono-Regular',Consolas,monospace;font-size:11px;fill:#231F1C}
+        .lms{font-family:'SFMono-Regular',Consolas,monospace;font-size:10px;fill:#6B615A}
+        .th{font-family:'SFMono-Regular',Consolas,monospace;font-size:10px;fill:#6B615A;letter-spacing:.06em;text-transform:uppercase}
+        .ttl{font-size:12px;fill:#231F1C;font-weight:700;font-family:'SFMono-Regular',Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+        .ann{font-family:'SFMono-Regular',Consolas,monospace;font-size:10px}
+        .skp{stroke:#6E48B0;stroke-width:1.8;fill:none;stroke-dasharray:5 3}
+      </style>
+      <defs><marker id="uta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6E48B0"/></marker></defs>
+
+      <text x="360" y="20" class="ttl" text-anchor="middle">inventory_units at 12:00:03 PM — iPhone 14 Pro (product_id 501), 100 rows</text>
+
+      <!-- header -->
+      <rect x="150" y="38" width="550" height="26" fill="#FBF8F5" stroke="#231F1C" stroke-width="1.2"/>
+      <text x="175" y="55" class="th" text-anchor="middle">id</text>
+      <text x="240" y="55" class="th" text-anchor="middle">product_id</text>
+      <text x="345" y="55" class="th" text-anchor="middle">serial_no (IMEI)</text>
+      <text x="475" y="55" class="th" text-anchor="middle">status</text>
+      <text x="590" y="55" class="th" text-anchor="middle">order_id</text>
+
+      <!-- row 1 SOLD -->
+      <rect x="150" y="64" width="550" height="30" fill="#F2ECE6" stroke="#E7DFD7"/>
+      <text x="175" y="83" class="lm" text-anchor="middle">1</text>
+      <text x="240" y="83" class="lm" text-anchor="middle">501</text>
+      <text x="345" y="83" class="lm" text-anchor="middle">IMEI-A101</text>
+      <text x="475" y="83" class="lm" text-anchor="middle" fill="#6B615A">SOLD</text>
+      <text x="590" y="83" class="lm" text-anchor="middle">#9001</text>
+      <text x="712" y="83" class="ann" fill="#6B615A" text-anchor="end"></text>
+
+      <!-- row 2 RESERVED locked -->
+      <rect x="150" y="94" width="550" height="30" fill="#FCF1DE" stroke="#C97A0A" stroke-width="1.4"/>
+      <text x="175" y="113" class="lm" text-anchor="middle">2</text>
+      <text x="240" y="113" class="lm" text-anchor="middle">501</text>
+      <text x="345" y="113" class="lm" text-anchor="middle">IMEI-A102</text>
+      <text x="475" y="113" class="lm" text-anchor="middle" fill="#C97A0A">RESERVED 🔒</text>
+      <text x="590" y="113" class="lm" text-anchor="middle">#9002</text>
+
+      <!-- row 3 RESERVED locked -->
+      <rect x="150" y="124" width="550" height="30" fill="#FCF1DE" stroke="#C97A0A" stroke-width="1.4"/>
+      <text x="175" y="143" class="lm" text-anchor="middle">3</text>
+      <text x="240" y="143" class="lm" text-anchor="middle">501</text>
+      <text x="345" y="143" class="lm" text-anchor="middle">IMEI-A103</text>
+      <text x="475" y="143" class="lm" text-anchor="middle" fill="#C97A0A">RESERVED 🔒</text>
+      <text x="590" y="143" class="lm" text-anchor="middle">#9003</text>
+
+      <!-- row 4 FREE target -->
+      <rect x="150" y="154" width="550" height="30" fill="#E4F5EC" stroke="#1E8E5A" stroke-width="2.2"/>
+      <text x="175" y="173" class="lm" text-anchor="middle">4</text>
+      <text x="240" y="173" class="lm" text-anchor="middle">501</text>
+      <text x="345" y="173" class="lm" text-anchor="middle">IMEI-A104</text>
+      <text x="475" y="173" class="lm" text-anchor="middle" fill="#1E8E5A" font-weight="700">FREE ✓</text>
+      <text x="590" y="173" class="lm" text-anchor="middle">NULL</text>
+
+      <!-- row 5 FREE -->
+      <rect x="150" y="184" width="550" height="30" fill="#E4F5EC" stroke="#BFE3D0"/>
+      <text x="175" y="203" class="lm" text-anchor="middle">5</text>
+      <text x="240" y="203" class="lm" text-anchor="middle">501</text>
+      <text x="345" y="203" class="lm" text-anchor="middle">IMEI-A105</text>
+      <text x="475" y="203" class="lm" text-anchor="middle" fill="#1E8E5A">FREE</text>
+      <text x="590" y="203" class="lm" text-anchor="middle">NULL</text>
+
+      <!-- ellipsis row -->
+      <rect x="150" y="214" width="550" height="24" fill="#FBF8F5" stroke="#E7DFD7"/>
+      <text x="425" y="230" class="lms" text-anchor="middle">… rows 6 to 99, all product_id 501, all FREE …</text>
+
+      <!-- row 100 -->
+      <rect x="150" y="238" width="550" height="30" fill="#E4F5EC" stroke="#BFE3D0"/>
+      <text x="175" y="257" class="lm" text-anchor="middle">100</text>
+      <text x="240" y="257" class="lm" text-anchor="middle">501</text>
+      <text x="345" y="257" class="lm" text-anchor="middle">IMEI-A200</text>
+      <text x="475" y="257" class="lm" text-anchor="middle" fill="#1E8E5A">FREE</text>
+      <text x="590" y="257" class="lm" text-anchor="middle">NULL</text>
+
+      <!-- buyer + skip path -->
+      <rect x="10" y="80" width="120" height="58" rx="8" fill="#F0EAFA" stroke="#6E48B0" stroke-width="1.6"/>
+      <text x="70" y="102" class="lm" text-anchor="middle" font-weight="700" fill="#6E48B0">Buyer 4</text>
+      <text x="70" y="118" class="lms" text-anchor="middle">SELECT … FOR UPDATE</text>
+      <text x="70" y="131" class="lms" text-anchor="middle">SKIP LOCKED</text>
+      <path d="M70 138 C 70 170, 100 175, 146 169" class="skp" marker-end="url(#uta)"/>
+      <text x="88" y="160" class="ann" fill="#6E48B0" text-anchor="middle">skips 2 &amp; 3</text>
+
+      <!-- annotations column -->
+      <text x="360" y="292" class="ann" fill="#6B615A" text-anchor="middle">row 1: not FREE → ignored by the WHERE clause</text>
+      <text x="360" y="308" class="ann" fill="#C97A0A" text-anchor="middle">rows 2–3: FREE turned RESERVED moments ago; other buyers hold these row locks until their payment finishes</text>
+      <text x="360" y="324" class="ann" fill="#1E8E5A" text-anchor="middle">row 4: first FREE row that is not locked → Buyer 4 claims it, writes RESERVED + order_id, keeps the lock till payment ends</text>
+
+      <rect x="60" y="345" width="600" height="66" rx="10" fill="#fff" stroke="#E7DFD7"/>
+      <text x="360" y="368" class="lm" text-anchor="middle" font-weight="700">Why 100 rows for ONE product? Because a MySQL lock is per ROW.</text>
+      <text x="360" y="386" class="lms" text-anchor="middle">Same product_id on all 100 rows → 100 independent locks → 100 buyers reserve 100 different phones at the same moment.</text>
+      <text x="360" y="402" class="lms" text-anchor="middle">If payment fails, the sweeper flips that row back to FREE — the phone returns to the shelf for the next buyer.</text>
+    </svg>
+    <figcaption>Chapter 4 · The data itself: 100 rows, one product_id — locked rows are skipped, the next FREE row is claimed</figcaption>
+  </figure>
+
+
+  <figure class="diagram">
+    <svg viewBox="0 0 720 330" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, serif">
+      <style>
+        .lbl{font-size:12px;fill:#231F1C}.lm{font-family:'SFMono-Regular',Consolas,monospace;font-size:10.5px;fill:#231F1C}
+        .lmm{font-family:'SFMono-Regular',Consolas,monospace;font-size:10px;fill:#6B615A}
+        .ttl{font-size:12px;font-weight:700;font-family:'SFMono-Regular',Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+        .row1{fill:#FBEAEA;stroke:#BE4040;stroke-width:2}.unit{fill:#E4F5EC;stroke:#1E8E5A;stroke-width:1.4}
+        .buyer{fill:#F0EAFA;stroke:#6E48B0;stroke-width:1.3}
+        .ar{stroke:#231F1C;stroke-width:1.2;fill:none}
+      </style>
+      <defs><marker id="c4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#231F1C"/></marker></defs>
+
+      <text x="180" y="22" class="ttl" text-anchor="middle" fill="#BE4040">Version 2 · one hot row</text>
+      <rect x="40" y="45" width="60" height="26" rx="4" class="buyer"/><text x="70" y="63" class="lm" text-anchor="middle">B1</text>
+      <rect x="110" y="45" width="60" height="26" rx="4" class="buyer"/><text x="140" y="63" class="lm" text-anchor="middle">B2</text>
+      <rect x="180" y="45" width="60" height="26" rx="4" class="buyer"/><text x="210" y="63" class="lm" text-anchor="middle">B3</text>
+      <rect x="250" y="45" width="60" height="26" rx="4" class="buyer"/><text x="280" y="63" class="lm" text-anchor="middle">…B50K</text>
+      <g marker-end="url(#c4a)">
+        <path d="M70 71 L 160 125" class="ar"/><path d="M140 71 L 170 125" class="ar"/>
+        <path d="M210 71 L 185 125" class="ar"/><path d="M280 71 L 195 125" class="ar"/>
+      </g>
+      <rect x="90" y="130" width="180" height="44" rx="8" class="row1"/>
+      <text x="180" y="150" class="lm" text-anchor="middle" font-weight="700" fill="#BE4040">inventory · qty=100</text>
+      <text x="180" y="166" class="lmm" text-anchor="middle">ONE row · ONE lock</text>
+      <text x="180" y="205" class="lmm" text-anchor="middle" fill="#BE4040">50,000 requests in single file</text>
+      <text x="180" y="222" class="lmm" text-anchor="middle" fill="#BE4040">lock waits → timeouts → the whole site slows</text>
+
+      <line x1="365" y1="35" x2="365" y2="300" stroke="#E7DFD7" stroke-dasharray="3 3"/>
+
+      <text x="545" y="22" class="ttl" text-anchor="middle" fill="#1E8E5A">Version 3 · 100 rows + SKIP LOCKED</text>
+      <rect x="400" y="45" width="55" height="26" rx="4" class="buyer"/><text x="427" y="63" class="lm" text-anchor="middle">B1</text>
+      <rect x="465" y="45" width="55" height="26" rx="4" class="buyer"/><text x="492" y="63" class="lm" text-anchor="middle">B2</text>
+      <rect x="530" y="45" width="55" height="26" rx="4" class="buyer"/><text x="557" y="63" class="lm" text-anchor="middle">B3</text>
+      <rect x="595" y="45" width="55" height="26" rx="4" class="buyer"/><text x="622" y="63" class="lm" text-anchor="middle">B4</text>
+      <g marker-end="url(#c4a)">
+        <path d="M427 71 L 427 125" class="ar"/><path d="M492 71 L 492 125" class="ar"/>
+        <path d="M557 71 L 557 125" class="ar"/><path d="M622 71 L 622 125" class="ar"/>
+      </g>
+      <rect x="400" y="130" width="55" height="34" rx="6" class="unit"/><text x="427" y="152" class="lm" text-anchor="middle" fill="#1E8E5A">unit 1 🔒</text>
+      <rect x="465" y="130" width="55" height="34" rx="6" class="unit"/><text x="492" y="152" class="lm" text-anchor="middle" fill="#1E8E5A">unit 2 🔒</text>
+      <rect x="530" y="130" width="55" height="34" rx="6" class="unit"/><text x="557" y="152" class="lm" text-anchor="middle" fill="#1E8E5A">unit 3 🔒</text>
+      <rect x="595" y="130" width="55" height="34" rx="6" class="unit"/><text x="622" y="152" class="lm" text-anchor="middle" fill="#1E8E5A">unit 4 🔒</text>
+      <rect x="400" y="172" width="250" height="30" rx="6" fill="#FBF8F5" stroke="#E7DFD7"/>
+      <text x="525" y="192" class="lmm" text-anchor="middle">…units 5–100, each lockable on its own</text>
+      <text x="545" y="228" class="lmm" text-anchor="middle" fill="#1E8E5A">100 parallel checkout lanes</text>
+      <text x="545" y="245" class="lmm" text-anchor="middle" fill="#1E8E5A">SKIP LOCKED = never wait, take the next free unit</text>
+      <text x="545" y="262" class="lmm" text-anchor="middle" fill="#1E8E5A">bonus: every order carries a specific IMEI (warranty!)</text>
+    </svg>
+    <figcaption>Chapter 4 · One row is one queue · one hundred rows are one hundred lanes</figcaption>
+  </figure>
+
+  <div class="reason">
+    <span class="lbl">How Purusottam reached this solution</span>
+    <p>He followed the bottleneck, step by step. Version one's bottleneck was correctness — closed by making check-and-write atomic. Version two's bottleneck was <b>contention</b> — fifty thousand requests contending for one lock. The general cure for contention is always the same idea: <b>spread the fighting across more things to fight over.</b> One row cannot be shared, but a hundred rows can serve a hundred buyers at once. The <code>inventory_units</code> table — built two years earlier for warranty serial numbers — already held stock in exactly that shape. The lesson he repeats to the team afterwards: good data modelling is stored luck. Decisions made for one honest reason keep paying off for reasons nobody predicted.</p>
+  </div>
+
+  <b class="q">The full launch-day defence — layers protecting layers</b>
+  <div class="solution">
+    <span class="lbl">💡 What actually runs at 12:00 PM on Friday</span>
+    <ol>
+      <li><b>A rate limiter at the door</b> (a Redis counter per user and per IP): bots and frantic refreshers receive HTTP 429 before touching anything expensive.</li>
+      <li><b>A Redis gate in front of the database:</b> <code>DECR sale:stock</code> — one atomic counter starting at 100. A negative answer means instant "sold out," served from memory in under a millisecond. Fifty thousand clicks become roughly one hundred database visitors; Redis absorbs the crowd so MySQL only ever meets the winners. (If a later step fails, the code gives the number back with INCR.)</li>
+      <li><b>The SKIP LOCKED unit claim</b> — the hundred winners each lock their own unit row in parallel, status moving to RESERVED with a five-minute expiry.</li>
+      <li><b>Payment with an idempotency key</b> — a unique key generated when the checkout screen opens, sent with every attempt, so a double-tap or a retry can never charge twice. On success the unit becomes SOLD. On failure or timeout, a small sweeper job flips the unit back to FREE and INCRs the Redis gate — the phone quietly returns to the shelf for the next buyer in line.</li>
+    </ol>
+  </div>
+
+  <div class="chat">
+    <div class="line me"><div class="who">Jay</div><div class="bubble">It's 12:04 PM. All hundred units sold. Not one oversold. The site never even blinked — and the brand manager just called me about the next launch. How are you feeling?</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">Relieved — and I want the team to remember WHY it worked. Not because of one clever trick, but because of layers: the rate limiter protected Redis, Redis protected MySQL, SKIP LOCKED removed the queue, the idempotency key protected the money, and the sweeper protected the stock. Every layer was built assuming the layer before it would leak a little. That assumption — that everything fails a little — is the real architecture.</div></div>
+  </div>
+</div></section>
+<!-- ==================== CHAPTER 5 ==================== -->
+<section id="ch5"><div class="wrap">
+  <div class="kicker">Chapter 5 · Year four</div>
+  <h2>Microservices and the event-driven order system — the split, done at the right time</h2>
+  <div class="stage-sub">~1 million customers · team: 35 engineers in 6 teams · EKS · Kafka (MSK)</div>
+
+  <p>The company is not small anymore. Thirty-five engineers work in six teams — catalog, orders, payments, search, delivery, and customer accounts. And a strange thing has happened: the codebase that once made four engineers fast is now making thirty-five engineers slow. Deploy day has become a three-hour ceremony where six teams ship together and pray together.</p>
+
+  <div class="chat">
+    <div class="line me"><div class="who">Jay</div><div class="bubble">Purusottam, last Thursday the reviews team shipped a small bug — and it took down checkout for forty minutes. Reviews! Why should a bug in product reviews stop people from paying us? And my team leads tell me they wait days for a deploy slot. Four years ago you told me "microservices when the team demands it." Is the team demanding it now?</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">It is, Jay — loudly. And notice that the problem forcing us is exactly the one I predicted: not traffic, but <b>people</b>. One codebase means one deploy line, one failure zone, one scaling unit for six teams with completely different needs. The good news? Remember the clean packages I insisted on in Chapter 2 — catalog, cart, orders, payments, users kept strictly separate inside the monolith? Each of those packages now becomes its own service. We designed this split four years ago. We simply refused to pay for it before we had to.</div></div>
+  </div>
+
+  <div class="solution">
+    <span class="lbl">💡 The split — and the rules that keep it sane</span>
+    <ol>
+      <li><b>Seven services, each owned by a team:</b> User &amp; Auth, Catalog, Cart, Order, Inventory, Payment, Notification — each running on Kubernetes (EKS), each deployed on its own schedule, each owning its OWN database. The golden rule, never broken: <b>no service ever touches another service's tables.</b> They talk through APIs and events only.</li>
+      <li><b>The right database for each job, now that teams can own them:</b> Catalog moves to a document store (the JSON pattern from Chapter 2 graduates into its own database). Cart lives in Redis — fast, expiring, and safe to lose. Order, Inventory, and Payment stay on MySQL, because money needs transactions. Search stays on OpenSearch.</li>
+      <li><b>An API Gateway as the single front door:</b> login checking, routing, and rate limiting live in ONE place, instead of being copied into seven services.</li>
+      <li><b>Kafka (MSK) as the event backbone:</b> when an order is placed, the Order service announces the fact — <code>order-placed</code> — and every interested service (inventory, notification, analytics) reacts on its own time, at its own speed, without the customer waiting for any of them.</li>
+    </ol>
+  </div>
+
+  <b class="q">The order flow — and the three traps hiding inside it</b>
+  <p>Purusottam explains to the team that an event-driven order system has three famous traps, and the design must answer all three <b>before</b> the first incident, not after:</p>
+  <p><b>Trap one — the lost event.</b> The Order service writes the order to its database, and then publishes the event to Kafka. But what if the service crashes between those two steps? The order exists, yet no other service ever hears about it — no stock reserved, no email sent. The database and Kafka are two separate systems; there is no single transaction covering both. <b>The answer is the Transactional Outbox:</b> in the SAME database transaction that saves the order, also save the event into an <code>outbox_events</code> table. Either both are saved or neither is. A small relay process then reads the outbox and publishes to Kafka, retrying until it succeeds. The event can be late, but it can never be lost.</p>
+  <p><b>Trap two — the double order.</b> A customer's "Pay" button times out on her screen, though the request actually succeeded on the server. She taps again — and gets charged twice. <b>The answer is an idempotency key:</b> the app generates a unique key when the checkout screen opens and sends it with every attempt. The Order service stores it with a unique constraint, so the second attempt collides with the first and simply returns the existing order. The same key travels to the payment gateway, so even the charge cannot be duplicated.</p>
+  <p><b>Trap three — the half-finished order.</b> Stock is reserved, then the payment fails. Without care, that unit stays reserved forever. <b>The answer is the saga pattern:</b> every step in the flow has a compensating "undo" step. Payment failed → publish <code>payment-failed</code> → Inventory hears it and releases the unit → Order marks itself CANCELLED. The big transaction we cannot have across services is replaced by a chain of small local transactions, each with an undo.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 720 380" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, serif">
+      <style>
+        .lbl{font-size:12px;fill:#231F1C}.lm{font-family:'SFMono-Regular',Consolas,monospace;font-size:10.5px;fill:#231F1C}
+        .lmm{font-family:'SFMono-Regular',Consolas,monospace;font-size:10px;fill:#6B615A}
+        .ttl{font-size:12px;fill:#231F1C;font-weight:700;font-family:'SFMono-Regular',Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+        .svc{fill:#FBEFDD;stroke:#C77414;stroke-width:1.6}.db{fill:#F0EAFA;stroke:#6E48B0;stroke-width:1.4}
+        .k{fill:#FBE9E2;stroke:#C7431F;stroke-width:2}.g{fill:#E4F5EC;stroke:#1E8E5A;stroke-width:1.5}
+        .ar{stroke:#231F1C;stroke-width:1.4;fill:none}
+      </style>
+      <defs><marker id="c5a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#231F1C"/></marker></defs>
+      <text x="360" y="22" class="ttl" text-anchor="middle">Place order · outbox → Kafka → saga</text>
+
+      <rect x="20" y="50" width="130" height="56" rx="8" class="svc"/><text x="85" y="73" class="lbl" text-anchor="middle" font-weight="700" fill="#C77414">Order service</text><text x="85" y="91" class="lmm" text-anchor="middle">idempotency key checked</text>
+      <rect x="185" y="42" width="150" height="76" rx="8" class="db"/><text x="260" y="64" class="lbl" text-anchor="middle" font-weight="700" fill="#6E48B0">orders DB</text><text x="260" y="82" class="lmm" text-anchor="middle">order CREATED</text><text x="260" y="98" class="lmm" text-anchor="middle">+ outbox row (same tx)</text>
+      <rect x="370" y="50" width="110" height="56" rx="8" fill="#FCF1DE" stroke="#C97A0A" stroke-width="1.5"/><text x="425" y="73" class="lbl" text-anchor="middle" font-weight="700" fill="#C97A0A">Outbox relay</text><text x="425" y="91" class="lmm" text-anchor="middle">publishes · retries</text>
+      <rect x="515" y="42" width="185" height="76" rx="10" class="k"/><text x="607" y="68" class="lbl" text-anchor="middle" font-weight="700" fill="#C7431F">Kafka · order-events</text><text x="607" y="86" class="lmm" text-anchor="middle">keyed by orderId → in order</text><text x="607" y="102" class="lmm" text-anchor="middle">acks=all · idempotent producer</text>
+
+      <path d="M150 78 L 185 78" class="ar" marker-end="url(#c5a)"/>
+      <path d="M335 78 L 370 78" class="ar" marker-end="url(#c5a)"/>
+      <path d="M480 78 L 515 78" class="ar" marker-end="url(#c5a)"/>
+
+      <rect x="60" y="180" width="160" height="60" rx="8" class="svc"/><text x="140" y="203" class="lbl" text-anchor="middle" font-weight="700" fill="#C77414">Inventory service</text><text x="140" y="221" class="lmm" text-anchor="middle">reserve unit (SKIP LOCKED)</text>
+      <rect x="280" y="180" width="160" height="60" rx="8" class="svc"/><text x="360" y="203" class="lbl" text-anchor="middle" font-weight="700" fill="#C77414">Payment service</text><text x="360" y="221" class="lmm" text-anchor="middle">charge · idempotency key</text>
+      <rect x="500" y="180" width="160" height="60" rx="8" class="svc"/><text x="580" y="203" class="lbl" text-anchor="middle" font-weight="700" fill="#C77414">Notification service</text><text x="580" y="221" class="lmm" text-anchor="middle">emails · push · own pace</text>
+
+      <g marker-end="url(#c5a)">
+        <path d="M560 118 L 175 180" class="ar"/>
+        <path d="M590 118 L 380 180" class="ar"/>
+        <path d="M615 118 L 585 180" class="ar"/>
+      </g>
+
+      <rect x="60" y="285" width="600" height="70" rx="10" class="g"/>
+      <text x="360" y="310" class="lbl" text-anchor="middle" font-weight="700" fill="#1E8E5A">The saga: every step has an UNDO</text>
+      <text x="360" y="330" class="lm" text-anchor="middle">payment fails → publish payment-failed → Inventory releases the unit → Order becomes CANCELLED</text>
+      <text x="360" y="346" class="lmm" text-anchor="middle">a chain of small local transactions, each with an undo, replaces the big transaction we cannot have</text>
+    </svg>
+    <figcaption>Chapter 5 · Outbox makes database-and-event atomic · Kafka fans out · the saga compensates failures</figcaption>
+  </figure>
+
+  <div class="problem">
+    <span class="lbl">🔴 Incident · the webhook that came twice — and sometimes never</span>
+    <p>The payment gateway confirms payments by calling back a URL — a "webhook." In the first month after the split, the team discovers the webhook's true personality: for some orders it arrives twice (the gateway retries generously), and for a few it never arrives at all (a network blip on the receiving side). Result: some customers charged once but shown two confirmations, and a few orders stuck forever at CREATED even though the money was taken.</p>
+    <div class="why"><b>The two habits that fixed it for good:</b> first, webhooks are processed <b>idempotently</b> — the gateway's payment ID is the deduplication key, so a repeated webhook is a harmless no-op. Second, a <b>reconciliation job</b> runs every ten minutes: any order sitting in CREATED for more than fifteen minutes is checked directly against the gateway's API — paid means advance it, unpaid means cancel it and release the unit. The team's new motto: <b>webhooks are an optimisation; reconciliation is the guarantee.</b></div>
+  </div>
+
+  <div class="tradeoff">
+    <span class="lbl">⚖️ What the split honestly costs</span>
+    <ul>
+      <li>The monolith's problems are traded for distributed problems: events arriving twice, services seeing the world at slightly different moments, failures that are partial instead of clean. This trade is worth it ONLY at team scale — which is exactly why Purusottam refused it in Chapter 0 and Chapter 1.</li>
+      <li>A slow checkout is no longer one stack trace — it is a trail across four services. Distributed tracing (OpenTelemetry) becomes day-one equipment, not a luxury.</li>
+      <li>The infrastructure bill takes a visible jump: EKS, Kafka, seven services with replicas. Cost dashboards per team start this quarter — so that Chapter 7's bill is never a mystery.</li>
+    </ul>
+  </div>
+</div></section>
+
+<!-- ==================== CHAPTER 6 ==================== -->
+<section id="ch6"><div class="wrap">
+  <div class="kicker">Chapter 6 · Year five</div>
+  <h2>Recommendations — teaching the store to understand what things mean</h2>
+  <div class="stage-sub">~10 million customers · "customers also viewed" is now a serious revenue line</div>
+
+  <div class="chat">
+    <div class="line me"><div class="who">Jay</div><div class="bubble">Purusottam, I was browsing our own site last night. I looked at three gaming laptops in a row — and the "you may also like" section offered me a phone case and a kitchen mixer. Meanwhile the big players seem to read my mind: gaming mouse, cooling pad, RAM upgrade. What machinery is behind that mind-reading, and can we afford it?</div></div>
+    <div class="line cto"><div class="who">Purusottam</div><div class="bubble">We can, and the machinery has a beautiful core idea: <b>turn meaning into numbers.</b> A model reads each product's title, description, and image, and produces a list of a few hundred numbers called an embedding — the product's "meaning coordinates." Products with similar meaning get similar numbers: gaming laptops land close to gaming mice and cooling pads, and far away from kitchen mixers. Your recent activity gets its own coordinates too. Then "what should we show Jay?" becomes a geometry question: <b>which products sit nearest to Jay's current position in meaning-space?</b> A vector database is simply a database built to answer that nearest-neighbour question very fast. The only real decision for us is which vector database — and I have a firm opinion shaped by everything we have built so far.</div></div>
+  </div>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 720 240" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, serif">
+      <style>
+        .lbl{font-size:12px;fill:#231F1C}.lm{font-family:'SFMono-Regular',Consolas,monospace;font-size:10.5px;fill:#231F1C}
+        .lmm{font-family:'SFMono-Regular',Consolas,monospace;font-size:10px;fill:#6B615A}
+        .ttl{font-size:12px;fill:#231F1C;font-weight:700;font-family:'SFMono-Regular',Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+        .k{fill:#FBE9E2;stroke:#C7431F;stroke-width:1.5}.e{fill:#E8EFFC;stroke:#2C5FBF;stroke-width:1.5}
+        .v{fill:#F0EAFA;stroke:#6E48B0;stroke-width:2}.o{fill:#E4F5EC;stroke:#1E8E5A;stroke-width:1.5}
+        .ar{stroke:#231F1C;stroke-width:1.4;fill:none}
+      </style>
+      <defs><marker id="c6a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#231F1C"/></marker></defs>
+      <text x="360" y="22" class="ttl" text-anchor="middle">Behaviour in → meaning coordinates → nearest products out</text>
+      <rect x="20" y="60" width="140" height="60" rx="8" class="k"/><text x="90" y="85" class="lbl" text-anchor="middle" font-weight="700" fill="#C7431F">Kafka events</text><text x="90" y="103" class="lmm" text-anchor="middle">views · carts · purchases</text>
+      <rect x="200" y="60" width="150" height="60" rx="8" class="e"/><text x="275" y="85" class="lbl" text-anchor="middle" font-weight="700" fill="#2C5FBF">Embedding service</text><text x="275" y="103" class="lmm" text-anchor="middle">builds your session vector</text>
+      <rect x="390" y="60" width="150" height="60" rx="10" class="v"/><text x="465" y="85" class="lbl" text-anchor="middle" font-weight="700" fill="#6E48B0">Vector database</text><text x="465" y="103" class="lmm" text-anchor="middle">all product vectors</text>
+      <rect x="580" y="60" width="120" height="60" rx="8" class="o"/><text x="640" y="85" class="lbl" text-anchor="middle" font-weight="700" fill="#1E8E5A">"For you" API</text><text x="640" y="103" class="lmm" text-anchor="middle">top-K neighbours</text>
+      <g marker-end="url(#c6a)"><path d="M160 90 L 200 90" class="ar"/><path d="M350 90 L 390 90" class="ar"/><path d="M540 90 L 580 90" class="ar"/></g>
+      <rect x="20" y="165" width="680" height="50" rx="8" fill="#FBF8F5" stroke="#E7DFD7"/>
+      <text x="360" y="186" class="lm" text-anchor="middle">Jay browses two gaming laptops → his session vector drifts toward "gaming" →</text>
+      <text x="360" y="203" class="lm" text-anchor="middle">nearest neighbours: gaming mouse, cooling pad, 32GB RAM kit — refreshed within seconds</text>
+    </svg>
+    <figcaption>Chapter 6 · Real-time personalisation: behaviour in, neighbours out</figcaption>
+  </figure>
+
+  <b class="q">The decision — which vector database should we use?</b>
+  <table>
+    <tr><th>Option</th><th>What it is</th><th>Best when</th><th>Purusottam's verdict</th></tr>
+    <tr><td>pgvector (on Aurora/RDS)</td><td>A vector column INSIDE PostgreSQL</td><td>Up to a few million vectors, and you want vectors living beside your normal data</td><td>✓ <b>Start here.</b> One system we already know how to run, plain SQL, joins with product data for free, zero new infrastructure.</td></tr>
+    <tr><td>OpenSearch k-NN</td><td>A vector index inside the search cluster we ALREADY run (Chapter 3)</td><td>Tens of millions of vectors, and you want text search and meaning search blended in one query</td><td>✓ <b>Graduate here.</b> "iphone case" as words, blended with "similar in meaning" as vectors — one query, one cluster, and it is already ours.</td></tr>
+    <tr><td>Redis vector search</td><td>Vectors inside ElastiCache</td><td>The vector changes every few seconds and must be read with tiny latency</td><td>Used for one thing only: the live <b>session</b> vector, which updates on every click.</td></tr>
+    <tr><td>A dedicated vector service (Pinecone and friends)</td><td>A managed, vector-only database</td><td>Hundreds of millions of vectors and a dedicated ML platform team</td><td>Not yet. A new vendor, new bills, and data leaving our cloud — for a scale problem we do not have. We will know if that day comes.</td></tr>
+  </table>
+
+  <div class="reason">
+    <span class="lbl">How Purusottam reached this decision</span>
+    <p>The same rule that chose the JSON column in Chapter 2, applied five years later: <b>the best new database is a feature of a database you already operate.</b> pgvector lets the team learn embeddings with zero new systems. OpenSearch k-NN is the natural graduation because the cluster, the operations knowledge, and the on-call rotation already exist. A dedicated vector vendor is the answer to a scale the company has not reached — and adopting the answer before the question is how infrastructure bills become mystery novels.</p>
+  </div>
+</div></section>
+
+<!-- ==================== CHAPTER 7 ==================== -->
+<section id="ch7"><div class="wrap">
+  <div class="kicker">Chapter 7 · The one-page memory</div>
+  <h2>★ The playbook — five years of decisions on one page</h2>
+  <table>
+    <tr><th>Chapter</th><th>The pain that triggered it</th><th>The move</th><th>Technology that arrived</th></tr>
+    <tr><td>0–1 · Idea → 8K customers</td><td>The riskiest question is "does the business exist?"</td><td>Rent everything, build nothing</td><td>Shopify</td></tr>
+    <tr><td>1 · Month ten</td><td>The platform says "no": exchange flow, IMEI tracking, EMI checkout, launch sales, fees</td><td>Leave — for arithmetic, not fashion</td><td>—</td></tr>
+    <tr><td>2 · 10K</td><td>Custom features need custom code</td><td>A boring monolith with careful data decisions</td><td>Spring Boot, MySQL (JSON specs, one row per unit), S3 + CloudFront</td></tr>
+    <tr><td>3 · 100K</td><td>MySQL doing jobs it hates — remembering and finding</td><td>One specialist per job</td><td>Redis, read replica, OpenSearch, Docker, Prometheus + Grafana</td></tr>
+    <tr><td>4 · Launch day</td><td>50,000 buyers, 100 phones, one hot row</td><td>Layers, plus 100 rows and SKIP LOCKED</td><td>Redis gate, FOR UPDATE SKIP LOCKED, idempotency keys, the sweeper</td></tr>
+    <tr><td>5 · 1M</td><td>Six teams stepping on each other</td><td>Split along the boundaries drawn in Chapter 2</td><td>Microservices, EKS, API Gateway, Kafka, Outbox, Saga</td></tr>
+    <tr><td>6 · 10M</td><td>Generic recommendations leave money on the table</td><td>Turn meaning into numbers</td><td>Embeddings, pgvector → OpenSearch k-NN</td></tr>
+  </table>
+
+  <div class="grid2">
+    <div class="card green"><h4>The patterns that repeat forever</h4><p>An atomic conditional UPDATE beats read-check-write. One row per unit plus SKIP LOCKED beats one hot row. Idempotency keys make retries safe. The outbox makes database-and-event atomic. Delete the cache, never update it. A reconciliation job stands behind every webhook. Same key, same partition, same order.</p></div>
+    <div class="card green"><h4>Purusottam's meta-rules</h4><p>Rent until the platform says no. Adopt technology only when a named pain demands it. Draw clean boundaries years before you split along them. The best new database is one you already run. And design every layer assuming the layer before it leaks a little.</p></div>
+  </div>
+
+  <div class="note dyn"><b>The one-line summary Jay gives investors:</b> "We scaled by removing one bottleneck at a time, and only that one — first ownership, then the machine, then the database's extra jobs, then the hot row, then the monolith, then the generic experience. Every technology in our stack is simply the tool that removed one specific bottleneck, adopted on the day that bottleneck appeared."</div>
+</div></section>
+
+<footer><div class="wrap">
+  Jay Bajaj and Purusottam's journey is a teaching story; the incidents are the industry's shared scars. Stack: Java 25 · Spring Boot 4 · AWS (EKS, RDS, ElastiCache, OpenSearch, MSK, S3, CloudFront, API Gateway) · Prometheus · Grafana.
+</div></footer>
+</body>
+</html>
